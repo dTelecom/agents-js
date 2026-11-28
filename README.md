@@ -2,29 +2,9 @@
 
 AI voice agent framework for [dTelecom](https://dtelecom.org) rooms. Build real-time voice agents that join WebRTC rooms and interact with participants using speech-to-text, LLMs, and text-to-speech.
 
+[![Agent SDK checks](https://github.com/dTelecom/agents-js/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/dTelecom/agents-js/actions/workflows/check.yml)
+
 **Documentation:** [docs.dtelecom.org](https://docs.dtelecom.org), see the [agents SDK reference](https://docs.dtelecom.org/reference/agents-sdk/) and the [voice agent guide](https://docs.dtelecom.org/guides/voice-agent/).
-
-## Architecture
-
-```
-Participant mic -> SFU -> server-sdk-node (Opus decode) -> PCM16 16kHz
-  -> STT plugin -> transcription
-  -> LLM plugin -> streaming text response
-  -> Sentence splitter -> TTS plugin -> PCM16 48kHz
-  -> AudioSource (48kHz Opus encode) -> SFU -> Participants
-```
-
-The pipeline uses a producer/consumer pattern: LLM tokens are split into sentences and queued, while a consumer synthesizes and plays audio concurrently. This minimizes time-to-first-audio.
-
-After completed speech, the pipeline retains an 800 ms estimate for audio to reach the listener before changing its UI state to idle. This wait is cancellable: a new user turn releases it immediately, and an interrupted response or greeting does not add the wait after provider cleanup. Responses with no speech audio skip it entirely. Cancellation still flushes local buffered audio and waits for the active producer/consumer to finish before starting the queued turn; TTS synthesis remains sequential for providers that require it.
-
-Cancellation covers warmup, memory lookup and response generation. A final transcript arriving during a response occupies a single pending-turn slot (the latest final replaces any earlier pending final) and interrupts the current cycle. The next cycle starts after the active provider tasks finish cancellation cleanup. An `APIUserAbortError` from an aborted cycle is expected cancellation; genuine provider failures remain errors.
-
-When the conversation (its turns plus the current summary, not the instructions) passes `maxContextTokens`, older turns are summarized in the background after a reply, keeping the four most recent verbatim. No answer waits for a summary: answers use the full conversation until the summary is ready. The new summary covers the previous one and replaces it; turns spoken while it is written are kept. One summary runs at a time. A failed summary is logged and the conversation stays as it is; `stop()` cancels a running summary and a context reset discards it.
-
-Latency logs separate `Queue` (final transcript received to response-cycle start), `Prepare` (warmup and memory lookup), `LLM` (request to first sentence, including `TTFT`) and `TTS` (first sentence to first audio). `STT` is server-reported processing time. `Overall` includes those phases but excludes STT endpointing wait; it is unavailable for turns without a text response. These measurements are not microphone-to-speaker latency.
-
-For dTelecom TTS, cancellation sends `clear` and waits for `cleared` before reusing the WebSocket. Late audio from the cancelled request is discarded. A missing acknowledgement closes the connection after five seconds so a subsequent request reconnects; this is an error timeout, not a delay applied to successful cancellations.
 
 ## Install
 
@@ -95,6 +75,28 @@ How the sessions work:
 - `ttl` sets how long the agent's room token holds (default 6 hours, at most 24). The agent extends it by the same amount before it expires, so it stays until `stop()`; the cloud removes a participant a minute after an unextended token expires. A failed extension surfaces as an `error` event.
 
 Rates are in the dashboard's billing catalog: STT $0.004 per connected minute, TTS $0.006 per 1,000 characters, WebRTC audio $0.0001 per participant minute. File transcription, WAV synthesis, translation, vision and moderation are on `CloudClient` itself; VoiceAgent does not call them.
+
+## Architecture
+
+```
+Participant mic -> SFU -> server-sdk-node (Opus decode) -> PCM16 16kHz
+  -> STT plugin -> transcription
+  -> LLM plugin -> streaming text response
+  -> Sentence splitter -> TTS plugin -> PCM16 48kHz
+  -> AudioSource (48kHz Opus encode) -> SFU -> Participants
+```
+
+The pipeline uses a producer/consumer pattern: LLM tokens are split into sentences and queued, while a consumer synthesizes and plays audio concurrently. This minimizes time-to-first-audio.
+
+After completed speech, the pipeline retains an 800 ms estimate for audio to reach the listener before changing its UI state to idle. This wait is cancellable: a new user turn releases it immediately, and an interrupted response or greeting does not add the wait after provider cleanup. Responses with no speech audio skip it entirely. Cancellation still flushes local buffered audio and waits for the active producer/consumer to finish before starting the queued turn; TTS synthesis remains sequential for providers that require it.
+
+Cancellation covers warmup, memory lookup and response generation. A final transcript arriving during a response occupies a single pending-turn slot (the latest final replaces any earlier pending final) and interrupts the current cycle. The next cycle starts after the active provider tasks finish cancellation cleanup. An `APIUserAbortError` from an aborted cycle is expected cancellation; genuine provider failures remain errors.
+
+When the conversation (its turns plus the current summary, not the instructions) passes `maxContextTokens`, older turns are summarized in the background after a reply, keeping the four most recent verbatim. No answer waits for a summary: answers use the full conversation until the summary is ready. The new summary covers the previous one and replaces it; turns spoken while it is written are kept. One summary runs at a time. A failed summary is logged and the conversation stays as it is; `stop()` cancels a running summary and a context reset discards it.
+
+Latency logs separate `Queue` (final transcript received to response-cycle start), `Prepare` (warmup and memory lookup), `LLM` (request to first sentence, including `TTFT`) and `TTS` (first sentence to first audio). `STT` is server-reported processing time. `Overall` includes those phases but excludes STT endpointing wait; it is unavailable for turns without a text response. These measurements are not microphone-to-speaker latency.
+
+For dTelecom TTS, cancellation sends `clear` and waits for `cleared` before reusing the WebSocket. Late audio from the cancelled request is discarded. A missing acknowledgement closes the connection after five seconds so a subsequent request reconnects; this is an error timeout, not a delay applied to successful cancellations.
 
 ## Other STT and TTS providers
 
