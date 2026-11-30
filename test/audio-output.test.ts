@@ -296,20 +296,43 @@ describe('AudioOutput', () => {
       }
     });
 
-    it('partial frames skip sleep — only full frames are paced', async () => {
+    it('keeps the media clock across short chunks and encoding work', async () => {
       vi.useRealTimers();
+      vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+      const capture = source.captureFrame.bind(source);
+      let samples = 0;
+      vi.spyOn(source, 'captureFrame').mockImplementation(async (frame) => {
+        await capture(frame);
+        samples += frame.samplesPerChannel;
+        if (samples >= FRAME) {
+          samples -= FRAME;
+          await new Promise(resolve => setTimeout(resolve, 2));
+        }
+      });
+      // Each pair completes a 20 ms Opus packet across two provider chunks.
+      const chunks = Array.from({ length: 8 }, () => makePCM(FRAME / 2));
+      const play = output.writeStream(makeStream(chunks));
+      await vi.runAllTimersAsync();
+      await play;
+      const encoded = source.frames.filter((_, i) => i % 2 === 1);
+      expect(encoded.map(frame => frame.capturedAt - encoded[0].capturedAt)).toEqual([0, 20, 40, 60]);
+    });
 
-      // 1500 samples per chunk = 1 full frame (960) + 1 partial (540)
-      // Only full frames sleep 20ms, partial frames are sent immediately
-      // 3 chunks × 1 full frame = 3 sleeps = ~60ms (not 120ms)
-      const chunks = [makePCM(FRAME + 540), makePCM(FRAME + 540), makePCM(FRAME + 540)];
-      const start = performance.now();
-      await output.writeStream(makeStream(chunks));
-      const elapsed = performance.now() - start;
-
-      // 3 full frames × 20ms = 60ms + overhead
-      expect(elapsed).toBeGreaterThan(40);
-      expect(elapsed).toBeLessThan(200);
+    it('resumes at real-time pace after a stalled stream', async () => {
+      vi.useRealTimers();
+      vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+      async function* stalled() {
+        yield makePCM(FRAME);
+        await new Promise(resolve => setTimeout(resolve, 200));
+        yield makePCM(FRAME * 3);
+      }
+      const play = output.writeStream(stalled());
+      await vi.runAllTimersAsync();
+      await play;
+      const [, first, second, third] = source.frames;
+      expect(first.capturedAt - source.frames[0].capturedAt).toBeGreaterThanOrEqual(200);
+      expect(second.capturedAt - first.capturedAt).toBe(20);
+      expect(third.capturedAt - second.capturedAt).toBe(20);
     });
   });
 

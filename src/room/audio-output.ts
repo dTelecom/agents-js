@@ -19,6 +19,8 @@ export class AudioOutput {
   private _playing = false;
   private _responding = false;
   private _stopped = false;
+  private pendingSamples = 0;
+  private nextFrameAt: number | null = null;
   private silenceInterval: ReturnType<typeof setInterval> | null = null;
 
   /** Resolves when the RTP transport is ready and initial silence has been sent. */
@@ -49,6 +51,7 @@ export class AudioOutput {
    */
   beginResponse(): void {
     this._responding = true;
+    this.nextFrameAt = null;
   }
 
   /** Mark the end of a response — re-enable silence keepalive. */
@@ -139,7 +142,7 @@ export class AudioOutput {
         chunkCount++;
         totalBytes += chunk.byteLength;
         rawChunks?.push(Buffer.from(chunk));
-        await this.writeFrames(chunk);
+        await this.writeFrames(chunk, signal);
       }
     } finally {
       this._playing = false;
@@ -169,7 +172,7 @@ export class AudioOutput {
    * Partial frames at the end are sent directly — AudioSource handles
    * accumulation in its internal buffer.
    */
-  private async writeFrames(pcm16: Buffer): Promise<void> {
+  private async writeFrames(pcm16: Buffer, signal?: AbortSignal): Promise<void> {
     // Ensure aligned buffer for Int16Array.
     // ws library may deliver Buffers with odd byteOffset.
     const aligned = Buffer.alloc(pcm16.byteLength);
@@ -181,7 +184,7 @@ export class AudioOutput {
     );
 
     let offset = 0;
-    while (offset < samples.length) {
+    while (offset < samples.length && !signal?.aborted) {
       const end = Math.min(offset + SAMPLES_PER_FRAME, samples.length);
       const frameSamples = samples.subarray(offset, end);
 
@@ -192,17 +195,27 @@ export class AudioOutput {
         frameSamples.length,
       );
 
-      await this.source.captureFrame(frame);
-
-      // Only pace full frames — partial frames don't produce an Opus packet,
-      // they just accumulate in AudioSource's buffer. Sleeping for them
-      // causes audio to play slower than real-time.
-      if (frameSamples.length === SAMPLES_PER_FRAME) {
-        await sleep(FRAME_DURATION_MS);
-      }
-
+      await this.capturePaced(frame);
       offset = end;
     }
+  }
+
+  /** Advance the media clock when AudioSource has enough PCM for another Opus packet. */
+  private async capturePaced(frame: AudioFrame): Promise<void> {
+    this.pendingSamples += frame.samplesPerChannel;
+    if (this.pendingSamples < SAMPLES_PER_FRAME) {
+      await this.source.captureFrame(frame);
+      return;
+    }
+    this.pendingSamples -= SAMPLES_PER_FRAME;
+    const now = performance.now();
+    // Rebase after starvation instead of sending a burst of overdue packets.
+    const deadline = this.nextFrameAt === null || now >= this.nextFrameAt + FRAME_DURATION_MS
+      ? now : this.nextFrameAt;
+    this.nextFrameAt = deadline + FRAME_DURATION_MS;
+    await this.source.captureFrame(frame);
+    const remaining = deadline + FRAME_DURATION_MS - performance.now();
+    if (remaining > 0) await sleep(Math.ceil(remaining));
   }
 
   /**
@@ -214,14 +227,15 @@ export class AudioOutput {
     const frameCount = Math.ceil(durationMs / FRAME_DURATION_MS);
     for (let i = 0; i < frameCount; i++) {
       const frame = new AudioFrame(SILENCE, SAMPLE_RATE, CHANNELS, SAMPLES_PER_FRAME);
-      await this.source.captureFrame(frame);
-      await sleep(FRAME_DURATION_MS);
+      await this.capturePaced(frame);
     }
   }
 
   /** Flush any buffered audio in AudioSource */
   flush(): void {
     this.source.flush();
+    this.pendingSamples = 0;
+    this.nextFrameAt = null;
     this._playing = false;
   }
 

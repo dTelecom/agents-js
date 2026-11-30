@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.1 — 2026-11-30
+
+- Cloud TTS buffers 160 ms of audio at the start of each synthesis request to smooth out uneven delivery. Short utterances play as soon as synthesis finishes. Interrupting a reply discards its buffered audio.
+- The room audio publisher now schedules frames against a playback clock. Time spent preparing each frame no longer accumulates as gaps in speech.
+
 ## 0.12.0 — 2026-11-27
 
 - New `interrupted` event on `VoiceAgent`: a participant cut off the agent while its reply or `say()` was playing (barge-in by speech or by a new question). Emitted once per cut-off reply, before `agentState` returns to `idle`. A new question while the agent is still thinking is not reported. Use it to mark the agent's last transcript line as interrupted on a page.

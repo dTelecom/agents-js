@@ -20,6 +20,7 @@ describe('Pipeline with the real dTelecom TTS transport', () => {
     const server = new WebSocketServer({ host: '127.0.0.1', port: 0 });
     await once(server, 'listening');
     const firstRequest = deferred();
+    const firstChunk = Buffer.alloc(firstAudio ? 15_360 : 2, 1);
     const clearRequest = deferred();
     const allowClear = deferred();
     const secondRequest = deferred();
@@ -43,8 +44,10 @@ describe('Pipeline with the real dTelecom TTS transport', () => {
           requests++;
           wire.push(`text-${requests}`);
           if (requests === 1) {
-            if (firstAudio) ws.send(Buffer.from([1, 0]));
-            firstRequest.resolve();
+            ws.send(firstChunk);
+            // A pong confirms that the client received the old audio before interruption.
+            ws.once('pong', () => firstRequest.resolve());
+            ws.ping();
           } else {
             ws.send(Buffer.from([2, 0]));
             ws.send(JSON.stringify({ type: 'done' }));
@@ -83,7 +86,7 @@ describe('Pipeline with the real dTelecom TTS transport', () => {
       await vi.waitFor(() => expect(output.writtenBuffers.at(-1)).toEqual(Buffer.from([2, 0])));
       expect(wire).toEqual(['text-1', 'clear', 'cleared', 'text-2']);
       expect(output.writtenBuffers).toEqual(firstAudio
-        ? [Buffer.from([1, 0]), Buffer.from([2, 0])]
+        ? [firstChunk, Buffer.from([2, 0])]
         : [Buffer.from([2, 0])]);
       await vi.waitFor(() => expect(pipeline.processing).toBe(false), { timeout: 1500 });
     } finally {

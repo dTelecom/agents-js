@@ -96,6 +96,8 @@ When the conversation (its turns plus the current summary, not the instructions)
 
 Latency logs separate `Queue` (final transcript received to response-cycle start), `Prepare` (warmup and memory lookup), `LLM` (request to first sentence, including `TTFT`) and `TTS` (first sentence to first audio). `STT` is server-reported processing time. `Overall` includes those phases but excludes STT endpointing wait; it is unavailable for turns without a text response. These measurements are not microphone-to-speaker latency.
 
+`DtelecomTTS` collects the first 160 ms of PCM from each synthesis request before playback to absorb uneven delivery. Shorter utterances play as soon as synthesis finishes.
+
 For dTelecom TTS, cancellation sends `clear` and waits for `cleared` before reusing the WebSocket. Late audio from the cancelled request is discarded. A missing acknowledgement closes the connection after five seconds so a subsequent request reconnects; this is an error timeout, not a delay applied to successful cancellations.
 
 ## Other STT and TTS providers

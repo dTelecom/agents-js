@@ -34,6 +34,8 @@ import { createLogger } from '../utils/logger';
 
 const log = createLogger('DtelecomTTS');
 const CLEAR_TIMEOUT_MS = 5000;
+// Eight 20 ms frames of 48 kHz mono PCM16, collected separately for each request.
+const PREFILL_BYTES = 48_000 * 2 * 160 / 1000;
 
 export interface VoiceConfig {
   voice: string;
@@ -67,6 +69,7 @@ export interface DtelecomTTSOptions {
 /** Per-request state for tracking an in-flight synthesis. */
 interface FlushState {
   chunks: Buffer[];
+  receivedBytes: number;
   done: boolean;
   cleared: boolean;
   cancelled: boolean;
@@ -295,7 +298,7 @@ export class DtelecomTTS implements TTSPlugin {
       this.flushState = null;
     }
 
-    const state: FlushState = { chunks: [], done: false, cleared: false, cancelled: false, error: null, wake: null, watermarkConfirmed: false };
+    const state: FlushState = { chunks: [], receivedBytes: 0, done: false, cleared: false, cancelled: false, error: null, wake: null, watermarkConfirmed: false };
     this.flushState = state;
 
     // Handle abort — send clear to cancel
@@ -329,11 +332,11 @@ export class DtelecomTTS implements TTSPlugin {
     ws.send(JSON.stringify(msg));
 
     try {
-      while (true) {
-        if (signal?.aborted) break;
+      while (this.flushState === state && !signal?.aborted && !state.cleared) {
         if (state.error) throw state.error;
 
-        if (state.chunks.length > 0) {
+        // A successfully completed short utterance can play immediately.
+        if (state.chunks.length > 0 && (state.receivedBytes >= PREFILL_BYTES || state.done)) {
           yield state.chunks.shift()!;
           continue;
         }
@@ -345,11 +348,6 @@ export class DtelecomTTS implements TTSPlugin {
           state.wake = resolve;
         });
         state.wake = null;
-      }
-
-      // Drain remaining chunks
-      while (state.chunks.length > 0) {
-        yield state.chunks.shift()!;
       }
     } finally {
       signal?.removeEventListener('abort', onAbort);
@@ -503,6 +501,7 @@ export class DtelecomTTS implements TTSPlugin {
           }
           // Binary frame = raw PCM16 48kHz audio (server resamples from Kokoro's 24kHz)
           const buf = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
+          state.receivedBytes += buf.byteLength;
           state.chunks.push(buf);
           state.wake?.();
         } else {
@@ -564,6 +563,7 @@ export class DtelecomTTS implements TTSPlugin {
           this.dropCloudSession();
           const state = this.flushState;
           if (state) {
+            if (!state.done && !state.error) state.error = new Error('TTS disconnected before synthesis completed');
             state.done = true;
             state.wake?.();
           }
