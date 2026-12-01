@@ -178,6 +178,11 @@ export class VoiceAgent extends EventEmitter {
     this.connection.room.on('disconnected', (reason) => {
       log.info(`Room disconnected: ${reason}`);
       this.emit('disconnected', reason);
+      // The node ended the call, or reconnecting failed: nothing will call stop(), so release the
+      // track, its encoder and the timers here. During stop() the agent is no longer running.
+      if (this._running) {
+        this.release().catch((err) => log.error('Cleanup after disconnect failed:', err));
+      }
     });
 
     // 7. Data channel support
@@ -195,6 +200,13 @@ export class VoiceAgent extends EventEmitter {
     if (!this._running) return;
 
     log.info('Stopping agent...');
+    await this.release();
+    this.emit('disconnected', 'agent_stopped');
+    log.info('Agent stopped');
+  }
+
+  /** Stop the pipeline and free the room connection, the published track and the audio streams. */
+  private async release(): Promise<void> {
     this._running = false;
 
     if (this.pipeline) {
@@ -227,9 +239,6 @@ export class VoiceAgent extends EventEmitter {
       await this.connection.disconnect();
       this.connection = null;
     }
-
-    this.emit('disconnected', 'agent_stopped');
-    log.info('Agent stopped');
   }
 
   private setupDataChannel(handler: DataMessageHandler): void {

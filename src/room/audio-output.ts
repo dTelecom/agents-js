@@ -96,6 +96,7 @@ export class AudioOutput {
   }
 
   private sendSilenceFrame(): void {
+    if (this._stopped) return;
     const frame = new AudioFrame(SILENCE, SAMPLE_RATE, CHANNELS, SAMPLES_PER_FRAME);
     this.source.captureFrame(frame).catch((err) => {
       log.warn('Failed to send silence frame:', err);
@@ -135,7 +136,7 @@ export class AudioOutput {
 
     try {
       for await (const chunk of stream) {
-        if (signal?.aborted) {
+        if (signal?.aborted || this._stopped) {
           log.debug(`writeStream: cancelled after ${chunkCount} chunks, ${(performance.now() - streamStart).toFixed(0)}ms`);
           break;
         }
@@ -184,7 +185,7 @@ export class AudioOutput {
     );
 
     let offset = 0;
-    while (offset < samples.length && !signal?.aborted) {
+    while (offset < samples.length && !signal?.aborted && !this._stopped) {
       const end = Math.min(offset + SAMPLES_PER_FRAME, samples.length);
       const frameSamples = samples.subarray(offset, end);
 
@@ -202,6 +203,8 @@ export class AudioOutput {
 
   /** Advance the media clock when AudioSource has enough PCM for another Opus packet. */
   private async capturePaced(frame: AudioFrame): Promise<void> {
+    // After stop() the source is being released: nothing to send, and no reason to wait a frame for it.
+    if (this._stopped) return;
     this.pendingSamples += frame.samplesPerChannel;
     if (this.pendingSamples < SAMPLES_PER_FRAME) {
       await this.source.captureFrame(frame);
@@ -239,7 +242,7 @@ export class AudioOutput {
     this._playing = false;
   }
 
-  /** Stop the silence keepalive */
+  /** Stop the silence keepalive; audio written afterwards is dropped. */
   stop(): void {
     this._stopped = true;
     if (this.silenceInterval) {

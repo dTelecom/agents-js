@@ -405,6 +405,15 @@ describe('AudioOutput', () => {
       await vi.advanceTimersByTimeAsync(100);
       expect(source.frames.length).toBe(framesBeforeStop);
     });
+
+    it('drops audio written after stop without waiting for it', async () => {
+      output.stop();
+      // Ten frames would take 200 ms of pacing; nothing advances the clock here.
+      await output.writeBuffer(makePCM(960 * 10));
+      await output.writeSilence(200);
+      expect(source.frames.length).toBe(0);
+      expect(output.playing).toBe(false);
+    });
   });
 
   describe('data integrity', () => {

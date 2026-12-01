@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.2 — 2026-12-01
+
+- Requires `@dtelecom/server-sdk-node` 0.4.2, which fixes memory corruption in the Opus codec when one process runs more than one call: before it, two overlapping calls could damage each other's audio state and crash or hang the process (`Opus encode failed`, `Aborted()`, `memory access out of bounds`). Upgrade both packages if your process ever handles two calls at once.
+- When the media node ends a call (the participant was removed, the room was deleted, or reconnecting failed), the agent now stops by itself: it stops the pipeline and frees its published track and encoder. Before, it stayed running, kept sending keepalive silence and held its encoder until the app called `stop()`. `disconnected` still fires once with the node's reason; calling `stop()` from that handler remains safe.
+- Audio written to the room after the agent stopped is dropped at once, without pacing through the rest of the reply.
+
 ## 0.12.1 — 2026-11-30
 
 - Cloud TTS buffers 160 ms of audio at the start of each synthesis request to smooth out uneven delivery. Short utterances play as soon as synthesis finishes. Interrupting a reply discards its buffered audio.
