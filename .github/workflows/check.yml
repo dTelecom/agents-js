@@ -53,7 +53,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: dTelecom/server-sdk-node
-          ref: ede12a2b50726db88264975b3b6fb73077506667
+          ref: 95abc92d380d212b7bff6f9d1a0d88c2142992c2
           path: media-fixture
           sparse-checkout: test-support
           persist-credentials: false
