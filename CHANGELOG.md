@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.3 — 2026-12-15
+
+- The agent emits `metrics` once at first audio, even when the listener later interrupts the reply. Tool counters reflect progress at that point. Replies without audio still report at completion. Greetings and turns cancelled before first audio remain excluded.
+
 ## 0.12.2 — 2026-12-01
 
 - Requires `@dtelecom/server-sdk-node` 0.4.2, which fixes memory corruption in the Opus codec when one process runs more than one call: before it, two overlapping calls could damage each other's audio state and crash or hang the process (`Opus encode failed`, `Aborted()`, `memory access out of bounds`). Upgrade both packages if your process ever handles two calls at once.

@@ -47,6 +47,34 @@ describe('Pipeline audio drain', () => {
     await vi.advanceTimersByTimeAsync(0);
   }
 
+  it('reports latency once at the first audio chunk while the rest of the answer is still streaming', async () => {
+    llm.response = 'Here is the first sentence. Here is the rest of the answer.';
+    const tts = new MockTTS(100, 2);
+    create(tts);
+    const metrics = vi.fn();
+    const response = vi.fn();
+    pipeline.on('metrics', metrics);
+    pipeline.on('response', response);
+    stt.streams[0].emit('transcription', { text: 'Hello.', isFinal: true, sttDuration: 162 });
+
+    await vi.advanceTimersByTimeAsync(99);
+    expect(metrics).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(output.writtenBuffers).toHaveLength(1);
+    expect(response).not.toHaveBeenCalled();
+    expect(metrics).toHaveBeenCalledOnce();
+    expect(metrics).toHaveBeenCalledWith(expect.objectContaining({
+      speaker: 'user', sttMs: 162, llmMs: expect.any(Number),
+      ttsMs: expect.any(Number), overallMs: expect.any(Number),
+    }));
+
+    await vi.advanceTimersByTimeAsync(500);
+    expect(tts.synthesizeCalls).toHaveLength(2);
+    expect(output.writtenBuffers).toHaveLength(4);
+    expect(response).toHaveBeenCalledOnce();
+    expect(metrics).toHaveBeenCalledOnce();
+  });
+
   for (const kind of ['response', 'greeting'] as const) {
     for (const firstAudio of [false, true]) {
       it(`${kind}: cancellation ${firstAudio ? 'during playback' : 'before first audio'} releases the queued turn after provider cleanup, without 800 ms`, async () => {
@@ -76,7 +104,11 @@ describe('Pipeline audio drain', () => {
           },
         };
         create(tts);
+        const metrics = vi.fn();
+        pipeline.on('metrics', metrics);
         await start(kind);
+        const reported = kind === 'response' && firstAudio ? 1 : 0;
+        expect(metrics).toHaveBeenCalledTimes(reported);
         expect(calls).toBe(1);
         expect(output.writtenBuffers).toHaveLength(firstAudio ? 1 : 0);
         const previousLlmCalls = llm.calls.length;
@@ -94,6 +126,7 @@ describe('Pipeline audio drain', () => {
         expect(calls).toBe(2);
         expect(output.writtenBuffers.at(-1)).toEqual(Buffer.from([2, 0]));
         expect(output.writtenBuffers).toHaveLength(firstAudio ? 2 : 1);
+        expect(metrics).toHaveBeenCalledTimes(reported + 1);
       });
     }
 
@@ -122,12 +155,15 @@ describe('Pipeline audio drain', () => {
 
     it(`${kind}: completed speech retains its 800 ms UI drain`, async () => {
       create(new MockTTS());
+      const metrics = vi.fn();
+      pipeline.on('metrics', metrics);
       await start(kind);
       expect(output.writtenBuffers.length).toBeGreaterThan(0);
       expect(pipeline.agentState).toBe('speaking');
       await vi.advanceTimersByTimeAsync(799);
       expect(pipeline.processing).toBe(true);
       await vi.advanceTimersByTimeAsync(1);
+      expect(metrics).toHaveBeenCalledTimes(kind === 'response' ? 1 : 0);
       expect(pipeline.processing).toBe(false);
       expect(pipeline.agentState).toBe('idle');
       expect(vi.getTimerCount()).toBe(0);
@@ -138,7 +174,11 @@ describe('Pipeline audio drain', () => {
         create(mode === 'no provider' ? undefined : mode === 'empty output' ? new MockTTS(0, 0) : {
           async *synthesize() { yield Buffer.alloc(0); },
         });
+        const metrics = vi.fn();
+        pipeline.on('metrics', metrics);
         await start(kind);
+        expect(metrics).toHaveBeenCalledTimes(kind === 'response' ? 1 : 0);
+        if (kind === 'response') expect(metrics.mock.calls[0][0].ttsMs).toBeNull();
         expect(output.writtenBuffers).toHaveLength(0);
         expect(pipeline.processing).toBe(false);
         expect(pipeline.agentState).toBe('idle');

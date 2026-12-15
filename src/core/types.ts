@@ -274,8 +274,9 @@ export interface PipelineOptions {
 export type AgentState = 'idle' | 'listening' | 'thinking' | 'speaking';
 
 /**
- * Latency of one completed turn, in milliseconds; null when that stage did not happen.
- * Emitted as `metrics` after the turn's reply, not for aborted turns or `say()`.
+ * Latency in milliseconds. A missing stage has a null value.
+ * Emitted once at first audio, or on completion for a reply without audio.
+ * Direct `say()` calls and turns cancelled before first audio emit no metrics.
  */
 export interface TurnMetrics {
   speaker: string;
@@ -293,9 +294,9 @@ export interface TurnMetrics {
   ttsMs: number | null;
   /** stt + queue + prepare + llm + tts: speech end (excluding end-of-speech detection) to first audio. */
   overallMs: number | null;
-  /** Total time in tool handlers; 0 without tool calls. */
+  /** Time in tool rounds completed by the time metrics are emitted. */
   toolMs: number;
-  /** Tool calls made during the turn. */
+  /** Tool calls received by the time metrics are emitted. */
   toolCalls: number;
 }
 

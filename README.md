@@ -256,7 +256,7 @@ Use server-sdk-node 0.2.6 or later to supply silence during Opus DTX or input st
 | `agentState` | `'idle' \| 'listening' \| 'thinking' \| 'speaking'` | Agent state changed |
 | `interrupted` | — | A participant cut off the agent while its reply or `say()` was playing (barge-in). Emitted once, before the state returns to `idle`; not emitted when a new question arrives while the agent is still thinking |
 | `toolCall` | `ToolCallResult` | The LLM invoked a tool (before its handler runs) |
-| `metrics` | `TurnMetrics` | Per-turn latency after a completed reply; see [Latency metrics](#latency-metrics) |
+| `metrics` | `TurnMetrics` | Per-turn latency at first audio. See [Latency metrics](#latency-metrics) |
 | `error` | `Error` | Pipeline, speech session or token extension error |
 | `connected` | — | Agent connected to room |
 | `disconnected` | `string?` | Agent disconnected |
@@ -291,7 +291,11 @@ const agent = new VoiceAgent({
 
 ## Latency metrics
 
-After each completed reply the agent emits `metrics` (milliseconds; `null` when a stage did not happen): `sttMs`, `queueMs`, `prepareMs`, `ttftMs`, `llmMs`, `ttsMs`, `overallMs`, `toolMs`, `toolCalls` and `speaker`. They are the values of the `LATENCY` log line described above. Aborted turns and `say()` emit none. When the first sentence comes after a tool call, `llmMs` and `overallMs` include the tool time. To show them on a page, publish them to the room:
+The agent emits `metrics` once when the first nonempty audio chunk reaches the output stream. A later interruption leaves that measurement intact. Replies that finish without audio emit once at completion. Turns cancelled before first audio and direct `say()` calls, including greetings, emit no metrics.
+
+The event includes `speaker`, `sttMs`, `queueMs`, `prepareMs`, `ttftMs`, `llmMs`, `ttsMs`, `overallMs`, `toolMs` and `toolCalls`. Timings are in milliseconds. A missing stage has a null value. Tool counts and completed tool rounds reflect what was known at emission. When the first sentence follows a tool call, `llmMs` and `overallMs` include that tool time.
+
+To display the measurements on a page, publish them to the room.
 
 ```ts
 agent.on('metrics', (m) => {

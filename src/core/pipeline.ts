@@ -379,7 +379,6 @@ export class Pipeline extends EventEmitter {
     let tLlmStarted = 0;
     let tLlmFirstToken = 0;
     let tFirstSentence = 0;
-    let tFirstAudioPlayed = 0;
     let producedAudio = false;
 
     log.info(`Processing turn from "${speaker}": ${text}`);
@@ -571,6 +570,38 @@ export class Pipeline extends EventEmitter {
         wake();
       };
 
+      const emitMetrics = (firstAudioAt?: number) => {
+        const prepareMs = tLlmStarted - tStarted;
+        const ttftMs = tLlmFirstToken ? tLlmFirstToken - tLlmStarted : 0;
+        const llmMs = tFirstSentence ? tFirstSentence - tLlmStarted : 0;
+        const ttsMs = firstAudioAt === undefined ? null : firstAudioAt - tFirstSentence;
+        const overallMs = sttDuration + queueMs + prepareMs + llmMs + (ttsMs ?? 0);
+
+        log.info(
+          `LATENCY "${text.slice(0, 30)}": ` +
+          `STT=${sttDuration.toFixed(0)}ms ` +
+          `Queue=${queueMs.toFixed(0)}ms Prepare=${prepareMs.toFixed(0)}ms ` +
+          `LLM=${llmMs.toFixed(0)}ms (TTFT=${ttftMs.toFixed(0)}ms) ` +
+          `TTS=${(ttsMs ?? 0).toFixed(0)}ms ` +
+          `Overall=${tFirstSentence ? `${overallMs.toFixed(0)}ms` : 'n/a (no text response)'}`,
+        );
+
+        const round = (ms: number) => Math.round(ms);
+        const metrics: TurnMetrics = {
+          speaker,
+          sttMs: round(sttDuration),
+          queueMs: round(queueMs),
+          prepareMs: round(prepareMs),
+          ttftMs: tLlmFirstToken ? round(ttftMs) : null,
+          llmMs: tFirstSentence ? round(llmMs) : null,
+          ttsMs: ttsMs === null ? null : round(ttsMs),
+          overallMs: tFirstSentence ? round(overallMs) : null,
+          toolMs: round(toolMs),
+          toolCalls,
+        };
+        this.emit('metrics', metrics);
+      };
+
       // ── Consumer: synthesize sentences and play audio ──
       // beginResponse/endResponse suppresses silence injection between
       // sentences so partial frames in AudioSource don't get corrupted.
@@ -624,10 +655,10 @@ export class Pipeline extends EventEmitter {
 
             try {
               await this.synthesizeAndPlay(sentence, signal, (t) => {
-                producedAudio = true;
-                if (!tFirstAudioPlayed) {
-                  tFirstAudioPlayed = t;
+                if (!producedAudio) {
+                  producedAudio = true;
                   this.setAgentState('speaking');
+                  emitMetrics(t);
                 }
                 this.emit('sentence', this.cleanText(sentence), sentence);
                 tryPrefetch(); // also try when first audio arrives (more sentences may be ready)
@@ -676,41 +707,8 @@ export class Pipeline extends EventEmitter {
       if (taskFailure) throw taskFailure.error;
       signal.throwIfAborted();
 
-      // ── Latency summary ──
-      // STT: server-reported processing time; excludes endpointing wait.
-      // Queue: final received → cycle acquired. Prepare: warmup/memory (summaries run in the background).
-      // LLM: request start → first complete sentence (TTFT + accumulation).
-      // TTS:  first sentence ready → first audio chunk to WebRTC
-      // Overall includes queue/preparation, but still excludes endpointing wait.
-      const prepareMs = tLlmStarted - tStarted;
-      const ttftMs = tLlmFirstToken ? tLlmFirstToken - tLlmStarted : 0;
-      const llmMs = tFirstSentence ? tFirstSentence - tLlmStarted : 0;
-      const ttsMs = tFirstAudioPlayed && tFirstSentence ? tFirstAudioPlayed - tFirstSentence : 0;
-      const overallMs = sttDuration + queueMs + prepareMs + llmMs + ttsMs;
-
-      log.info(
-        `LATENCY "${text.slice(0, 30)}": ` +
-        `STT=${sttDuration.toFixed(0)}ms ` +
-        `Queue=${queueMs.toFixed(0)}ms Prepare=${prepareMs.toFixed(0)}ms ` +
-        `LLM=${llmMs.toFixed(0)}ms (TTFT=${ttftMs.toFixed(0)}ms) ` +
-        `TTS=${ttsMs.toFixed(0)}ms ` +
-        `Overall=${tFirstSentence ? `${overallMs.toFixed(0)}ms` : 'n/a (no text response)'}`,
-      );
-
-      const round = (ms: number) => Math.round(ms);
-      const metrics: TurnMetrics = {
-        speaker,
-        sttMs: round(sttDuration),
-        queueMs: round(queueMs),
-        prepareMs: round(prepareMs),
-        ttftMs: tLlmFirstToken ? round(ttftMs) : null,
-        llmMs: tFirstSentence ? round(llmMs) : null,
-        ttsMs: tFirstAudioPlayed && tFirstSentence ? round(ttsMs) : null,
-        overallMs: tFirstSentence ? round(overallMs) : null,
-        toolMs: round(toolMs),
-        toolCalls,
-      };
-      this.emit('metrics', metrics);
+      // Text-only replies and tools can complete without producing speech.
+      if (!producedAudio) emitMetrics();
 
       if (finalText.trim()) this.context.addAgentTurn(finalText.trim());
       this.summarizeInBackground();
