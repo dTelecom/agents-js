@@ -11,7 +11,7 @@ permissions:
 
 # Hosted runners use the CPU provider included in the optional memory dev dependency.
 env:
-  ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+  ONNXRUNTIME_NODE_INSTALL: skip
 
 jobs:
   package:
@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 15
     strategy:
       matrix:
-        node: ['22.14.0', '24.x']
+        node: ['22.x', '24.x']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,6 +35,12 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - name: Test the Node 22 package on the earlier consumer runtime
+        if: matrix.node == '22.x'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.14.0'
+          package-manager-cache: false
       - name: Install and exercise the packed SDK in an empty project
         run: bash test-support/prepare-consumer.sh "$(mktemp -d)"
 
@@ -59,7 +65,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '22.14.0'
+          node-version: '24.x'
           package-manager-cache: false
       - name: Build and prepare the browser consumer
         env:

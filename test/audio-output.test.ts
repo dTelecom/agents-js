@@ -68,14 +68,11 @@ class MockAudioSource {
 // Mock the server-sdk-node module
 vi.mock('@dtelecom/server-sdk-node', () => ({
   AudioSource: vi.fn(),
-  AudioFrame: vi.fn().mockImplementation(
-    (data: Int16Array, sampleRate: number, channels: number, samplesPerChannel: number) => ({
-      data: new Int16Array(data),
-      sampleRate,
-      channels,
-      samplesPerChannel,
-    }),
-  ),
+  AudioFrame: vi.fn(function AudioFrame(
+    data: Int16Array, sampleRate: number, channels: number, samplesPerChannel: number,
+  ) {
+    return { data: new Int16Array(data), sampleRate, channels, samplesPerChannel };
+  }),
 }));
 
 // ─── Helpers ────────────────────────────────────────────────────────────────

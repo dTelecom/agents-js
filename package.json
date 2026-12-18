@@ -1,6 +1,6 @@
 {
   "name": "@dtelecom/agents-js",
-  "version": "0.12.3",
+  "version": "0.13.0",
   "description": "AI voice agent framework for dTelecom rooms",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
@@ -37,9 +37,9 @@
     "lint": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@dtelecom/server-sdk-js": ">=4.4.0",
-    "@dtelecom/server-sdk-node": ">=0.4.2",
-    "@huggingface/transformers": ">=3.0.0",
+    "@dtelecom/server-sdk-js": ">=4.4.2",
+    "@dtelecom/server-sdk-node": ">=0.4.3",
+    "@huggingface/transformers": ">=4.3.2",
     "better-sqlite3": ">=11.0.0",
     "sqlite-vec": ">=0.1.0"
   },
@@ -61,20 +61,20 @@
     }
   },
   "dependencies": {
-    "ws": "^8.18.0"
+    "ws": "^8.23.2"
   },
   "devDependencies": {
-    "@dtelecom/server-sdk-js": "^4.4.0",
-    "@dtelecom/server-sdk-node": "^0.4.2",
-    "@huggingface/transformers": "^3.8.1",
+    "@dtelecom/server-sdk-js": "^4.4.2",
+    "@dtelecom/server-sdk-node": "^0.4.3",
+    "@huggingface/transformers": "^4.3.2",
     "@types/better-sqlite3": "^7.6.13",
     "@types/ws": "^8.5.13",
     "better-sqlite3": "^12.6.2",
     "dotenv": "^17.3.1",
     "sqlite-vec": "^0.1.7-alpha.2",
-    "tsup": "^8.3.0",
+    "tsup": "^9.0.0",
     "typescript": "^5.7.0",
-    "vitest": "^2.1.0"
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=22"

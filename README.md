@@ -12,7 +12,9 @@ AI voice agent framework for [dTelecom](https://dtelecom.org) rooms. Build real-
 npm install @dtelecom/agents-js @dtelecom/server-sdk-js @dtelecom/server-sdk-node
 ```
 
-Requires Node.js 22 or later.
+Requires Node.js 22 or later, `@dtelecom/server-sdk-js` 4.4.2 or later and `@dtelecom/server-sdk-node` 0.4.3 or later. When upgrading an existing project, update both peers alongside the SDK and commit the updated lockfile.
+
+If you use local memory, update the optional `@huggingface/transformers` peer to 4.3.2 or later. Projects using Transformers 3 need to check their own model and pipeline integrations before upgrading. The basic voice agent does not require the memory packages.
 
 ## Quick start with dTelecom Cloud
 
@@ -411,7 +413,7 @@ Watermarking buffers audio before playback. Short or interrupted speech may be d
 
 ## CI and live verification
 
-`SDK checks` runs lint, tests and a build on Node 22.14.0 and 24.x. It installs the resulting npm tarball in an empty consumer project and checks the agent and speech provider exports. To repeat the package check locally, run `npm ci && npm run build`, then `bash test-support/prepare-consumer.sh "$(mktemp -d)"`.
+`SDK checks` runs lint, tests and a build on Node 22.x and 24.x. For local builds use Node 22.18+ on the 22 line or 24.11+ on the 24 line. CI installs the resulting npm tarball in an empty consumer project on Node 22.14.0 or 24.x and checks the agent and speech provider exports. To repeat the package check locally, run `npm ci && npm run build`, then `bash test-support/prepare-consumer.sh "$(mktemp -d)"`.
 
 To run the hosted media test, dispatch **SDK checks** on `main`. Configure the `sdk-live-tests` GitHub environment with `DTELECOM_CLOUD_URL`, `DTELECOM_API_KEY` and `DTELECOM_API_SECRET` and an `OPENROUTER_API_KEY` for the model. Use a Cloud project funded for WebRTC, STT and TTS. Chromium publishes a synthesized question. The test checks the recognized subject, the model's answer and audible audio received from the assistant. The job disconnects the participants after the call.
 

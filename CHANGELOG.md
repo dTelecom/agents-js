@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0 — 2026-12-18
+
+- Upgrade both server SDKs alongside Agents JS. The minimum versions are `@dtelecom/server-sdk-js` 4.4.2 and `@dtelecom/server-sdk-node` 0.4.3. Refresh your lockfile and check that `npm ls fast-jwt` no longer shows 5.0.6 under the SDK.
+- If your project installs `@huggingface/transformers`, upgrade it to 4.3.2 or later in the same install. Version 3 no longer satisfies the optional peer requirement. Test any custom model or pipeline integrations. Voice agents without local memory can omit this package.
+- Raise the WebSocket dependency minimum to `ws` 8.23.2. The runtime still supports Node.js 22 and later.
+
 ## 0.12.3 — 2026-12-15
 
 - The agent emits `metrics` once at first audio, even when the listener later interrupts the reply. Tool counters reflect progress at that point. Replies without audio still report at completion. Greetings and turns cancelled before first audio remain excluded.
