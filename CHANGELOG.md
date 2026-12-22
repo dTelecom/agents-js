@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.1 — Unreleased
+
+- Raised the minimum version of `ws` to 8.23.4 to address two denial-of-service vulnerabilities. Upgrade `@dtelecom/server-sdk-node` to 0.4.4 alongside Agents JS and run `npm ls ws` to check both dependency paths.
+
 ## 0.13.0 — 2026-12-18
 
 - Upgrade both server SDKs alongside Agents JS. The minimum versions are `@dtelecom/server-sdk-js` 4.4.2 and `@dtelecom/server-sdk-node` 0.4.3. Refresh your lockfile and check that `npm ls fast-jwt` no longer shows 5.0.6 under the SDK.
